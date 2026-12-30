@@ -256,7 +256,7 @@ def gen_pre_vars(args, dist_dir):
         to_insert_lines = [
             f'{indent}<?define Version="{g_version}" ?>\n',
             f'{indent}<?define Manufacturer="{args.manufacturer}" ?>\n',
-            f'{indent}<?define Product="{args.display_name}" ?>\n',
+            f'{indent}<?define Product="{args.app_name}" ?>\n',
             f'{indent}<?define ProductDisplayName="{args.display_name}" ?>\n',
             f'{indent}<?define Description="{args.display_name} Installer" ?>\n',
             f'{indent}<?define ProductLower="{args.app_name.lower()}" ?>\n',
