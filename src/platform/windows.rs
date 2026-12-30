@@ -132,6 +132,8 @@ const MSI_WINDOWS_INSTALLER_VALUE: u32 = 1;
 const MSI_EXIT_SUCCESS_REBOOT_INITIATED: u32 = 1641;
 const MSI_EXIT_SUCCESS_REBOOT_REQUIRED: u32 = 3010;
 const HKLM_PREFIX: &str = "HKEY_LOCAL_MACHINE\\";
+/// Internal name used by the MSI installer; kept stable across brand renames.
+const MSI_INSTALL_APP_NAME: &str = "RustDesk";
 
 pub fn get_focused_display(displays: Vec<DisplayInfo>) -> Option<usize> {
     unsafe {
@@ -1352,6 +1354,13 @@ fn get_valid_subkey() -> String {
     if !get_reg_of(&subkey, "InstallLocation").is_empty() {
         return subkey;
     }
+    // MSI writes the English internal app name; stay compatible with it.
+    let subkey = format!(
+        "{HKLM_PREFIX}Software\\{MSI_INSTALL_APP_NAME}\\InstallState\\{MSI_INSTALL_APP_NAME}"
+    );
+    if !get_reg_of(&subkey, "InstallLocation").is_empty() {
+        return subkey;
+    }
     let subkey = get_subkey(IS1, false);
     if !get_reg_of(&subkey, "InstallLocation").is_empty() {
         return subkey;
@@ -1444,7 +1453,11 @@ fn get_default_install_path() -> String {
             pf = tmp;
         }
     }
-    format!("{}\\{}", pf, crate::get_app_name())
+    let cn_path = format!("{}\\{}", pf, crate::get_app_name());
+    if std::path::Path::new(&cn_path).exists() {
+        return cn_path;
+    }
+    format!("{}\\{}", pf, MSI_INSTALL_APP_NAME)
 }
 
 pub fn check_update_broker_process() -> ResultType<()> {
@@ -1502,7 +1515,13 @@ fn get_install_info_with_subkey(subkey: String) -> (String, String, String, Stri
         "%ProgramData%\\Microsoft\\Windows\\Start Menu\\Programs\\{}",
         crate::get_app_name()
     );
-    let exe = format!("{}\\{}.exe", path, crate::get_app_name());
+    let mut exe = format!("{}\\{}.exe", path, crate::get_app_name());
+    if !std::path::Path::new(&exe).exists() {
+        let msi_exe = format!("{}\\{}.exe", path, MSI_INSTALL_APP_NAME);
+        if std::path::Path::new(&msi_exe).exists() {
+            exe = msi_exe;
+        }
+    }
     (subkey, path, start_menu, exe)
 }
 

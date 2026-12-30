@@ -2039,7 +2039,7 @@ pub fn main_get_last_remote_id() -> String {
 }
 
 pub fn main_get_software_update_url() {
-    crate::common::check_software_update();
+    // Renhetang custom build: no version check.
 }
 
 pub fn main_get_home_dir() -> String {
@@ -2694,12 +2694,12 @@ pub fn main_goto_install() -> SyncReturn<bool> {
 }
 
 pub fn main_get_new_version() -> SyncReturn<String> {
-    SyncReturn(get_new_version())
+    SyncReturn(String::new())
 }
 
 pub fn main_update_me() -> SyncReturn<bool> {
-    update_me("".to_owned());
-    SyncReturn(true)
+    // Renhetang custom build: in-app upgrade is disabled.
+    SyncReturn(false)
 }
 
 pub fn set_cur_session_id(session_id: SessionID) {

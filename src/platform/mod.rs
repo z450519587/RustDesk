@@ -40,16 +40,15 @@ use std::sync::{Arc, Mutex};
 // Restrict names because installers interpolate them into privileged scripts and paths.
 #[cfg(any(windows, target_os = "macos"))]
 fn validate_install_app_name(app_name: &str) -> ResultType<()> {
-    let mut bytes = app_name.bytes();
-    let Some(first) = bytes.next() else {
+    let mut chars = app_name.chars();
+    let Some(first) = chars.next() else {
         hbb_common::bail!("Application name must not be empty.");
     };
-    // Keep leading hyphens valid on Windows for existing custom clients. macOS
-    // rejects them because pgrep interprets a leading hyphen as an option.
-    let valid_first =
-        first.is_ascii_alphanumeric() || first == b'_' || (cfg!(windows) && first == b'-');
+    // Renhetang custom build: allow Unicode letters (e.g. Chinese brand names) while
+    // still rejecting path separators, whitespace and shell metacharacters.
+    let valid_first = first.is_alphanumeric() || first == '_' || (cfg!(windows) && first == '-');
     if !valid_first
-        || !bytes.all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
+        || !chars.all(|ch| ch.is_alphanumeric() || ch == '-' || ch == '_')
     {
         let valid_prefix = if cfg!(windows) {
             "a letter, number, underscore, or hyphen"

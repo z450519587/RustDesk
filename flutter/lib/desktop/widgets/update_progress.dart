@@ -18,6 +18,9 @@ Future<void> _handleUpdateMe(
 }
 
 Future<void> handleUpdate(String releasePageUrl) async {
+  // Renhetang custom build: update flow disabled.
+  return;
+  // ignore: dead_code
   final dialogClosed = _showVerifyingUpdate();
   final String? downloadUrl;
   try {

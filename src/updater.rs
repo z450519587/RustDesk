@@ -99,13 +99,12 @@ pub fn update_controlling_session_count(count: usize) {
 
 #[allow(dead_code)]
 pub fn start_auto_update() {
-    let _sender = TX_MSG.lock().unwrap();
+    // Renhetang custom build: auto update disabled.
 }
 
 #[allow(dead_code)]
 pub fn manually_check_update() -> ResultType<()> {
-    let sender = TX_MSG.lock().unwrap();
-    sender.send(UpdateMsg::CheckUpdate)?;
+    // Renhetang custom build: manual update check disabled.
     Ok(())
 }
 
@@ -147,11 +146,12 @@ fn has_no_controlling_conns() -> bool {
 }
 
 fn start_auto_update_check() -> Sender<UpdateMsg> {
-    let (tx, rx) = channel();
-    std::thread::spawn(move || start_auto_update_check_(rx));
-    return tx;
+    // Renhetang custom build: do not spawn the periodic version-check thread.
+    let (tx, _rx) = channel();
+    tx
 }
 
+#[allow(dead_code)]
 fn start_auto_update_check_(rx_msg: Receiver<UpdateMsg>) {
     std::thread::sleep(INITIAL_CHECK_DELAY);
     if let Err(e) = check_update(false) {
@@ -186,66 +186,11 @@ fn start_auto_update_check_(rx_msg: Receiver<UpdateMsg>) {
     }
 }
 
+#[allow(dead_code)]
 fn check_update(manually: bool) -> ResultType<()> {
-    // On macOS, auto-update is handled by check_update_as_root() in the service process.
-    // The shared check_update() path is only used for manual update checks from the GUI.
-    #[cfg(target_os = "macos")]
-    if !manually {
-        return Ok(());
-    }
-    #[cfg(target_os = "windows")]
-    let update_msi = crate::platform::is_msi_installed()? && !crate::is_custom_client();
-    #[cfg(not(target_os = "windows"))]
-    let update_msi = false;
-    if !(manually || config::Config::get_bool_option(keys::OPTION_ALLOW_AUTO_UPDATE)) {
-        return Ok(());
-    }
-    do_check_software_update()?;
-
-    let update_url = crate::common::SOFTWARE_UPDATE_URL.lock().unwrap().clone();
-    if update_url.is_empty() {
-        log::debug!("No update available.");
-    } else {
-        let update_format = current_update_format(update_msi);
-        if update_format == "unknown" {
-            log::debug!("Automatic update is not supported on this platform.");
-            return Ok(());
-        }
-        let query = crate::update_metadata::UpdateArtifactQuery {
-            platform: current_update_platform(),
-            arch: current_update_arch(),
-            format: update_format,
-        };
-        let artifact = verified_update_artifact_from_release_page_url(&update_url, &query)?;
-        let download_url = artifact.url.as_str();
-        #[cfg(target_os = "windows")]
-        let version = artifact.version.as_str();
-        #[cfg(target_os = "windows")]
-        log::debug!("New version available: {}", &version);
-        let Some(file_path) = get_update_download_file_from_url(download_url) else {
-            bail!("Failed to get the file path from the URL: {}", download_url);
-        };
-        ensure_verified_update_artifact(download_url, &file_path, artifact.size, &artifact.sha256)?;
-        // We have checked if the `conns` is empty before, but we need to check again.
-        // No need to care about the downloaded file here, because it's rare case that the `conns` are empty
-        // before the download, but not empty after the download.
-        if has_no_active_conns() {
-            #[cfg(target_os = "windows")]
-            update_new_version(update_msi, version, &file_path, &artifact.sha256);
-            #[cfg(target_os = "macos")]
-            {
-                let Some(file_path) = file_path.to_str() else {
-                    bail!("Invalid UTF-8 path: {}", file_path.display());
-                };
-                crate::platform::macos::update_to_verified_dmg(
-                    file_path,
-                    &artifact.sha256,
-                    Some(artifact.size),
-                )?;
-            }
-        }
-    }
-    Ok(())
+    // Renhetang custom build: version check disabled on all paths.
+    let _ = manually;
+    return Ok(());
 }
 
 #[cfg(target_os = "windows")]
@@ -472,47 +417,14 @@ fn wait_for_failed_update_retry() {
 /// Called from `start_os_service()` which runs as root via LaunchDaemon.
 #[cfg(target_os = "macos")]
 pub fn start_auto_update_macos() {
-    let spawn_result = std::thread::Builder::new()
-        .name("rustdesk-auto-update".to_owned())
-        .spawn(|| {
-            log::info!("[root-update] Auto-update scheduler thread started.");
-            std::thread::sleep(INITIAL_CHECK_DELAY);
-            wait_for_failed_update_retry();
-            let mut interval = DUR_ONE_DAY;
-            loop {
-                log::info!("[root-update] Running scheduled update check...");
-                let no_active_conns = has_no_active_conns_ipc();
-                if !no_active_conns {
-                    log::info!("[root-update] Active session in progress, retrying in 10 min.");
-                    interval = MIN_INTERVAL;
-                } else {
-                    match check_update_as_root() {
-                        Ok(update_started) => {
-                            if update_started {
-                                // The replacement script is detached and may fail
-                                // after this process returns. Always retry at the
-                                // failure interval until the new daemon replaces us.
-                                interval = RETRY_INTERVAL;
-                            } else {
-                                interval = DUR_ONE_DAY;
-                            }
-                        }
-                        Err(e) => {
-                            log::error!("[root-update] Update check failed: {}", e);
-                            interval = RETRY_INTERVAL;
-                        }
-                    }
-                }
-                std::thread::sleep(interval);
-            }
-        });
-    if let Err(err) = spawn_result {
-        log::error!("[root-update] Failed to start scheduler thread: {}", err);
-    }
+    // Renhetang custom build: macOS silent auto-update scheduler disabled.
 }
 
 #[cfg(target_os = "macos")]
+#[allow(unreachable_code)]
 pub fn check_update_as_root() -> ResultType<bool> {
+    // Renhetang custom build: root-level update check disabled.
+    return Ok(false);
     let _update_lock = acquire_mac_update_lock()?;
     // Allow-auto-update setting
     if !config::Config::get_bool_option(keys::OPTION_ALLOW_AUTO_UPDATE) {

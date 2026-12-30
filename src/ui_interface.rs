@@ -125,7 +125,7 @@ pub fn install_me(_options: String, _path: String, _silent: bool, _debug: bool) 
 
 #[inline]
 pub fn update_me(_path: String) {
-    goto_install();
+    // Renhetang custom build: in-app upgrade disabled.
 }
 
 #[inline]
@@ -808,14 +808,8 @@ pub fn current_is_wayland() -> bool {
 
 #[inline]
 pub fn get_new_version() -> String {
-    SOFTWARE_UPDATE_URL
-        .lock()
-        .unwrap()
-        .trim_end_matches('/')
-        .rsplit('/')
-        .next()
-        .unwrap_or("")
-        .to_owned()
+    // Renhetang custom build: never report a new version.
+    String::new()
 }
 
 #[inline]
