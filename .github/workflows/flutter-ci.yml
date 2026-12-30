@@ -2,6 +2,11 @@ name: Full Flutter CI
 
 on:
   workflow_dispatch:
+    inputs:
+      upload-artifact:
+        description: "Upload Windows x86_64 installer artifact"
+        type: boolean
+        default: true
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths-ignore:
@@ -29,4 +34,4 @@ jobs:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     uses: ./.github/workflows/flutter-build.yml
     with:
-      upload-artifact: false
+      upload-artifact: ${{ inputs.upload-artifact || false }}
