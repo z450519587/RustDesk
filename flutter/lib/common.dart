@@ -46,6 +46,7 @@ import 'package:flutter_hbb/native/win32.dart'
 import 'package:flutter_hbb/native/common.dart'
     if (dart.library.html) 'package:flutter_hbb/web/common.dart';
 import 'package:flutter_hbb/utils/http_service.dart' as http;
+import 'package:http/http.dart' as http_pkg;
 
 final globalKey = GlobalKey<NavigatorState>();
 final navigationBarKey = GlobalKey();
@@ -4147,8 +4148,148 @@ void earlyAssert() {
   assert('\1' == '1');
 }
 
+class OwnRepoUpdateInfo {
+  final String currentVersion;
+  final String remoteVersion;
+  final String downloadUrl;
+  final bool hasUpdate;
+  final String? error;
+
+  OwnRepoUpdateInfo({
+    required this.currentVersion,
+    required this.remoteVersion,
+    required this.downloadUrl,
+    required this.hasUpdate,
+    this.error,
+  });
+}
+
+const String ownRepoUpdateApiUrl =
+    'https://api.github.com/repos/z450519587/RustDesk/releases/tags/nightly';
+const String ownRepoReleasePageUrl =
+    'https://github.com/z450519587/RustDesk/releases/tag/nightly';
+
+void Function(OwnRepoUpdateInfo info, bool manual)? onOwnRepoUpdateChecked;
+
 void checkUpdate() {
-  // Renhetang custom build: version check and update notice disabled.
+  // Renhetang custom build: only check our own repository, never the official one.
+  if (!isWeb) {
+    Timer(const Duration(seconds: 6), () {
+      _runOwnRepoUpdateCheck(false);
+    });
+    Timer.periodic(const Duration(hours: 6), (_) {
+      _runOwnRepoUpdateCheck(false);
+    });
+  }
+}
+
+Future<OwnRepoUpdateInfo> manualCheckOwnRepoUpdate() {
+  return _runOwnRepoUpdateCheck(true);
+}
+
+List<int> _ownRepoVersionParts(String v) {
+  final m = RegExp(r'(\d+)\.(\d+)\.(\d+)').firstMatch(v);
+  if (m == null) return [0, 0, 0];
+  return [
+    int.tryParse(m.group(1)!) ?? 0,
+    int.tryParse(m.group(2)!) ?? 0,
+    int.tryParse(m.group(3)!) ?? 0,
+  ];
+}
+
+bool _isOwnRepoNewer(String remote, String current) {
+  final r = _ownRepoVersionParts(remote);
+  final c = _ownRepoVersionParts(current);
+  for (var i = 0; i < 3; i++) {
+    if (r[i] > c[i]) return true;
+    if (r[i] < c[i]) return false;
+  }
+  return false;
+}
+
+Future<OwnRepoUpdateInfo> _runOwnRepoUpdateCheck(bool manual) async {
+  String currentVersion = '';
+  try {
+    currentVersion = await bind.mainGetVersion();
+  } catch (_) {
+    currentVersion = '';
+  }
+  String remoteVersion = '';
+  String downloadUrl = '';
+  try {
+    final resp = await http_pkg.get(
+      Uri.parse(ownRepoUpdateApiUrl),
+      headers: {
+        'Accept': 'application/vnd.github+json',
+        'User-Agent': 'Renhetang-Update-Checker',
+      },
+    ).timeout(const Duration(seconds: 12));
+    if (resp.statusCode == 200) {
+      final data = jsonDecode(utf8.decode(resp.bodyBytes));
+      final assets = (data is Map && data['assets'] is List) ? data['assets'] as List : [];
+      final assetReg = RegExp(r'^rustdesk-(\d+\.\d+\.\d+)-x86_64\.msi$');
+      for (final a in assets) {
+        if (a is! Map) continue;
+        final name = a['name'];
+        final url = a['browser_download_url'];
+        if (name is! String || url is! String) continue;
+        final m = assetReg.firstMatch(name);
+        if (m == null) continue;
+        final ver = m.group(1)!;
+        if (remoteVersion.isEmpty || _isOwnRepoNewer(ver, remoteVersion)) {
+          remoteVersion = ver;
+          downloadUrl = url;
+        }
+      }
+      OwnRepoUpdateInfo info;
+      if (remoteVersion.isEmpty) {
+        info = OwnRepoUpdateInfo(
+          currentVersion: currentVersion,
+          remoteVersion: '',
+          downloadUrl: '',
+          hasUpdate: false,
+          error: '专属仓库暂未找到 Windows x86_64 安装包',
+        );
+      } else {
+        final hasUpdate = _isOwnRepoNewer(remoteVersion, currentVersion);
+        if (hasUpdate) {
+          stateGlobal.updateUrl.value = downloadUrl;
+          stateGlobal.updateVersion.value = remoteVersion;
+        }
+        info = OwnRepoUpdateInfo(
+          currentVersion: currentVersion,
+          remoteVersion: remoteVersion,
+          downloadUrl: downloadUrl,
+          hasUpdate: hasUpdate,
+        );
+      }
+      final cb = onOwnRepoUpdateChecked;
+      if (cb != null) cb(info, manual);
+      return info;
+    } else {
+      final info = OwnRepoUpdateInfo(
+        currentVersion: currentVersion,
+        remoteVersion: '',
+        downloadUrl: '',
+        hasUpdate: false,
+        error: '检查更新接口返回 HTTP ${resp.statusCode}',
+      );
+      final cb = onOwnRepoUpdateChecked;
+      if (cb != null) cb(info, manual);
+      return info;
+    }
+  } catch (e) {
+    final info = OwnRepoUpdateInfo(
+      currentVersion: currentVersion,
+      remoteVersion: remoteVersion,
+      downloadUrl: downloadUrl,
+      hasUpdate: false,
+      error: '网络连接失败：$e',
+    );
+    final cb = onOwnRepoUpdateChecked;
+    if (cb != null) cb(info, manual);
+    return info;
+  }
 }
 
 // https://github.com/flutter/flutter/issues/153560#issuecomment-2497160535

@@ -93,6 +93,18 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       buildTip(context),
       if (!isOutgoingOnly) buildIDBoard(context),
       if (!isOutgoingOnly) buildPasswordBoard(context),
+      if (!isIncomingOnly)
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            ),
+            onPressed: () => _manualCheckUpdate(),
+            icon: const Icon(Icons.system_update_alt, size: 16),
+            label: const Text("检查更新", style: TextStyle(fontSize: 12)),
+          ),
+        ),
       FutureBuilder<Widget>(
         future: Future.value(buildHelpCards('')),
         builder: (_, data) {
@@ -735,6 +747,14 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       }
     });
     Get.put<RxBool>(svcStopped, tag: 'stop-service');
+    onOwnRepoUpdateChecked = (info, manual) {
+      if (!mounted || manual) return;
+      if (!info.hasUpdate || info.downloadUrl.isEmpty) {
+        return;
+      }
+      _showOwnRepoUpdateDialog(info);
+    };
+    checkUpdate();
     rustDeskWinManager.registerActiveWindowListener(onActiveWindowChanged);
 
     screenToMap(window_size.Screen screen) => {
@@ -868,11 +888,83 @@ class _DesktopHomePageState extends State<DesktopHomePage>
 
   @override
   void dispose() {
+    onOwnRepoUpdateChecked = null;
     _uniLinksSubscription?.cancel();
     Get.delete<RxBool>(tag: 'stop-service');
     _updateTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  bool _ownRepoDialogOpen = false;
+
+  Future<void> _manualCheckUpdate() async {
+    if (_ownRepoDialogOpen) return;
+    final info = await manualCheckOwnRepoUpdate();
+    if (!mounted) return;
+    _showOwnRepoUpdateDialog(info);
+  }
+
+  void _showOwnRepoUpdateDialog(OwnRepoUpdateInfo info) {
+    if (!mounted || _ownRepoDialogOpen) return;
+    _ownRepoDialogOpen = true;
+    Get.dialog(
+      AlertDialog(
+        title: Text(info.hasUpdate
+            ? "发现新版本"
+            : (info.error != null ? "检查更新失败" : "检查更新")),
+        content: SizedBox(
+          width: 380,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text("当前版本：${info.currentVersion}"),
+              const SizedBox(height: 6),
+              Text(
+                  "专属仓库最新版本：${info.remoteVersion.isEmpty ? '-' : info.remoteVersion}"),
+              if (info.error != null) ...[
+                const SizedBox(height: 12),
+                Text(info.error!, style: const TextStyle(color: Colors.red)),
+              ] else if (info.hasUpdate) ...[
+                const SizedBox(height: 12),
+                const Text(
+                    "发现仁和堂专属仓库的新版本。点击下方按钮下载安装包，双击覆盖安装即可完成升级（设备识别码与配置保留）。"),
+              ] else ...[
+                const SizedBox(height: 12),
+                const Text("当前已是最新版本（更新源：仁和堂专属远程仓库）。"),
+              ],
+            ],
+          ),
+        ),
+        actions: [
+          if (info.downloadUrl.isNotEmpty)
+            TextButton(
+              onPressed: () async {
+                final url = info.downloadUrl;
+                Get.back();
+                await launchUrl(Uri.parse(url),
+                    mode: LaunchMode.externalApplication);
+              },
+              child: Text(info.hasUpdate ? "立即下载" : "下载安装包"),
+            ),
+          TextButton(
+            onPressed: () async {
+              Get.back();
+              await launchUrl(Uri.parse(ownRepoReleasePageUrl),
+                  mode: LaunchMode.externalApplication);
+            },
+            child: const Text("打开发布页"),
+          ),
+          TextButton(
+            onPressed: () => Get.back(),
+            child: const Text("关闭"),
+          ),
+        ],
+      ),
+    ).then((_) {
+      _ownRepoDialogOpen = false;
+    });
   }
 
   @override
