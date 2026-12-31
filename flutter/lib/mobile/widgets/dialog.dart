@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter_hbb/common/widgets/api_server_warning.dart';
 import 'package:flutter_hbb/common/widgets/setting_widgets.dart';
 import 'package:flutter_hbb/common/widgets/toolbar.dart';
 import 'package:get/get.dart';
@@ -74,15 +75,18 @@ void showServerSettingsWithValue(
   var isInProgress = false;
   final idCtrl = TextEditingController(text: serverConfig.idServer);
   final relayCtrl = TextEditingController(text: serverConfig.relayServer);
+  final apiCtrl = TextEditingController(text: serverConfig.apiServer);
   final keyCtrl = TextEditingController(text: serverConfig.key);
 
   RxString idServerMsg = ''.obs;
   RxString relayServerMsg = ''.obs;
+  RxString apiServerMsg = ''.obs;
 
-  final controllers = [idCtrl, relayCtrl, keyCtrl];
+  final controllers = [idCtrl, relayCtrl, apiCtrl, keyCtrl];
   final errMsgs = [
     idServerMsg,
     relayServerMsg,
+    apiServerMsg,
   ];
 
   dialogManager.show((setState, close, context) {
@@ -96,6 +100,7 @@ void showServerSettingsWithValue(
           ServerConfig(
               idServer: idCtrl.text.trim(),
               relayServer: relayCtrl.text.trim(),
+              apiServer: apiCtrl.text.trim(),
               key: keyCtrl.text.trim()));
       setState(() {
         isInProgress = false;
@@ -159,6 +164,32 @@ void showServerSettingsWithValue(
                         relayServerMsg.value),
                     SizedBox(height: 8),
                   ],
+                  buildField(
+                    translate('API Server'),
+                    apiCtrl,
+                    apiServerMsg.value,
+                    validator: (v) {
+                      if (v != null && v.isNotEmpty) {
+                        if (!(v.startsWith('http://') ||
+                            v.startsWith("https://"))) {
+                          return translate("invalid_http");
+                        }
+                      }
+                      return null;
+                    },
+                  ),
+                  Padding(
+                    padding: EdgeInsetsDirectional.only(
+                      start: isDesktop || isWeb ? labelWidth + labelSpacing : 0,
+                    ),
+                    child: ApiServerWarning(
+                      controller: apiCtrl,
+                      idController: idCtrl,
+                      message: translate('api_server_connection_tip'),
+                      emptyMessage: translate('api_server_empty_tip'),
+                    ),
+                  ),
+                  SizedBox(height: 8),
                   buildField('Key', keyCtrl, ''),
                   if (isInProgress)
                     Padding(

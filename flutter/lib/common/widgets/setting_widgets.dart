@@ -192,7 +192,8 @@ List<Widget> ServerConfigImportExportWidgets(
     final text = ServerConfig(
             idServer: controllers[0].text.trim(),
             relayServer: controllers[1].text.trim(),
-            key: controllers[2].text.trim())
+            apiServer: controllers[2].text.trim(),
+            key: controllers[3].text.trim())
         .encode();
     debugPrint("ServerConfig export: $text");
     Clipboard.setData(ClipboardData(text: text));

@@ -2996,11 +2996,14 @@ bool get isWin10 => windowsBuildNumber.windowsVersion == WindowsTarget.w10;
 class ServerConfig {
   late String idServer;
   late String relayServer;
+  late String apiServer;
   late String key;
 
-  ServerConfig({String? idServer, String? relayServer, String? key}) {
+  ServerConfig(
+      {String? idServer, String? relayServer, String? apiServer, String? key}) {
     this.idServer = idServer?.trim() ?? '';
     this.relayServer = relayServer?.trim() ?? '';
+    this.apiServer = apiServer?.trim() ?? '';
     this.key = key?.trim() ?? '';
   }
 
@@ -3019,6 +3022,7 @@ class ServerConfig {
     }
     idServer = json['host'] ?? '';
     relayServer = json['relay'] ?? '';
+    apiServer = json['api'] ?? '';
     key = json['key'] ?? '';
   }
 
@@ -3028,6 +3032,7 @@ class ServerConfig {
     Map<String, String> config = {};
     config['host'] = idServer.trim();
     config['relay'] = relayServer.trim();
+    config['api'] = apiServer.trim();
     config['key'] = key.trim();
     return base64UrlEncode(Uint8List.fromList(jsonEncode(config).codeUnits))
         .split('')
@@ -3039,6 +3044,7 @@ class ServerConfig {
   ServerConfig.fromOptions(Map<String, dynamic> options)
       : idServer = options['custom-rendezvous-server'] ?? "",
         relayServer = options['relay-server'] ?? "",
+        apiServer = options['api-server'] ?? "",
         key = options['key'] ?? "";
 }
 
@@ -3661,11 +3667,13 @@ Future<bool> setServerConfig(
 
   config.idServer = removeEndSlash(config.idServer.trim());
   config.relayServer = removeEndSlash(config.relayServer.trim());
+  config.apiServer = removeEndSlash(config.apiServer.trim());
   config.key = config.key.trim();
   if (controllers != null) {
     controllers[0].text = config.idServer;
     controllers[1].text = config.relayServer;
-    controllers[2].text = config.key;
+    controllers[2].text = config.apiServer;
+    controllers[3].text = config.key;
   }
   // id
   if (config.idServer.isNotEmpty && errMsgs != null) {
@@ -3683,12 +3691,29 @@ Future<bool> setServerConfig(
       return false;
     }
   }
-  // Renhetang custom build: API server address is removed; clear any saved value.
+  // api
+  if (config.apiServer.isNotEmpty && errMsgs != null) {
+    if (!config.apiServer.startsWith('http://') &&
+        !config.apiServer.startsWith('https://')) {
+      errMsgs[2].value =
+          '${translate("API Server")}: ${translate("invalid_http")}';
+      return false;
+    }
+  }
+  final oldApiServer = await bind.mainGetApiServer();
+
+  // should set one by one
   await bind.mainSetOption(
       key: 'custom-rendezvous-server', value: config.idServer);
   await bind.mainSetOption(key: 'relay-server', value: config.relayServer);
-  await bind.mainSetOption(key: 'api-server', value: '');
+  await bind.mainSetOption(key: 'api-server', value: config.apiServer);
   await bind.mainSetOption(key: 'key', value: config.key);
+  final newApiServer = await bind.mainGetApiServer();
+  if (oldApiServer.isNotEmpty &&
+      oldApiServer != newApiServer &&
+      gFFI.userModel.isLogin) {
+    gFFI.userModel.logOut(apiServer: oldApiServer);
+  }
   return true;
 }
 

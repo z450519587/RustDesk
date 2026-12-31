@@ -135,8 +135,6 @@ Future<void> initEnv(String appType) async {
 void runMainApp(bool startService) async {
   // register uni links
   await initEnv(kAppTypeMain);
-  // Renhetang custom build: remove any previously saved API server address.
-  await bind.mainSetOption(key: 'api-server', value: '');
   // Renhetang custom build: update check removed.
   // trigger connection status updater
   await bind.mainCheckConnectStatus();
