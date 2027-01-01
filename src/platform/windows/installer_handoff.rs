@@ -12,8 +12,51 @@ use super::{
 use hbb_common::{bail, log};
 use std::{fs, io, path::Path};
 
-const CHCP_RELATIVE_PATH: &str = "chcp.com";
-const UTF8_CODE_PAGE: u32 = 65001;
+// cmd.exe reads a BAT file using the console's active code page at startup.
+// Writing UTF-8 and switching to 65001 inside the script breaks label lookup
+// and Chinese paths on Windows 7, so stage the script in the system ANSI code
+// page (GBK 936 on Chinese Windows) and leave the console code page untouched.
+fn encode_for_cmd(text: &str) -> ResultType<Vec<u8>> {
+    use winapi::um::winnls::{GetACP, WideCharToMultiByte};
+    let code_page = unsafe { GetACP() };
+    if code_page == 65001 {
+        return Ok(text.as_bytes().to_vec());
+    }
+    let wide: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
+    let size = unsafe {
+        WideCharToMultiByte(
+            code_page,
+            0,
+            wide.as_ptr(),
+            -1,
+            std::ptr::null_mut(),
+            0,
+            std::ptr::null(),
+            std::ptr::null_mut(),
+        )
+    };
+    if size <= 0 {
+        bail!("Failed to measure ANSI command script: {}", io::Error::last_os_error());
+    }
+    let mut bytes = vec![0u8; size as usize];
+    let written = unsafe {
+        WideCharToMultiByte(
+            code_page,
+            0,
+            wide.as_ptr(),
+            -1,
+            bytes.as_mut_ptr() as *mut i8,
+            size,
+            std::ptr::null(),
+            std::ptr::null_mut(),
+        )
+    };
+    if written <= 0 {
+        bail!("Failed to encode ANSI command script: {}", io::Error::last_os_error());
+    }
+    bytes.truncate((written - 1) as usize);
+    Ok(bytes)
+}
 const BATCH_CODE_PAGE_FAILURE_EXIT_CODE: u32 = 0x5253_0005;
 
 pub(super) struct InstallCommands {
@@ -46,8 +89,6 @@ impl InstallCommandScript {
 
 fn prepare_install_commands(cmds: &InstallCommands) -> ResultType<String> {
     let commands = cmds.script.replace("\r\n", "\n").replace('\n', "\r\n");
-    let chcp_path = get_system_executable(CHCP_RELATIVE_PATH)?;
-    let chcp = path_for_cmd_environment(&chcp_path)?;
     let files = cmds
         .files
         .iter()
@@ -75,8 +116,6 @@ fn prepare_install_commands(cmds: &InstallCommands) -> ResultType<String> {
          rd /s /q \"%~f0.dir\" > nul 2>&1\r\n\
          (del /q \"%~f0\" {files} > nul 2>&1{directories} & rd \"%~dp0\" > nul 2>&1 & exit %RUSTDESK_INSTALL_EXIT_CODE%)\r\n\
          :rustdesk_install\r\n\
-         \"{chcp}\" {UTF8_CODE_PAGE} > nul || exit /b \
-         {BATCH_CODE_PAGE_FAILURE_EXIT_CODE}\r\n\
          {}\r\n\
          set \"RUSTDESK_OUTPUT_DIR=%~f0.dir\"\r\n{commands}\r\nexit /b 0\r\n",
         trusted_install_environment()?
@@ -85,8 +124,9 @@ fn prepare_install_commands(cmds: &InstallCommands) -> ResultType<String> {
 
 fn write_install_script(cmds: InstallCommands, path: &Path) -> ResultType<InstallCommandScript> {
     let commands = prepare_install_commands(&cmds)?;
+    let encoded = encode_for_cmd(&commands)?;
     Ok(InstallCommandScript {
-        file: ProtectedInstallFile::new(path, commands.as_bytes())?,
+        file: ProtectedInstallFile::new(path, &encoded)?,
         _files: cmds.files,
     })
 }

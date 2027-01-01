@@ -1453,10 +1453,8 @@ fn get_default_install_path() -> String {
             pf = tmp;
         }
     }
-    let cn_path = format!("{}\\{}", pf, crate::get_app_name());
-    if std::path::Path::new(&cn_path).exists() {
-        return cn_path;
-    }
+    // Keep the EXE self-installer in the same directory as the MSI package so
+    // both installers share one uninstall entry, service registration and exe path.
     format!("{}\\{}", pf, MSI_INSTALL_APP_NAME)
 }
 
@@ -1473,8 +1471,7 @@ pub fn check_update_broker_process() -> ResultType<()> {
     // Force update broker exe if failed to check modified time.
     let cmds = format!(
         "
-        chcp 65001
-        taskkill /F /IM {process_exe}
+                taskkill /F /IM {process_exe}
         copy /Y \"{origin_process_exe}\" \"{cur_exe}\"
     ",
         cur_exe = cur_exe.to_string_lossy(),
@@ -1515,13 +1512,17 @@ fn get_install_info_with_subkey(subkey: String) -> (String, String, String, Stri
         "%ProgramData%\\Microsoft\\Windows\\Start Menu\\Programs\\{}",
         crate::get_app_name()
     );
-    let mut exe = format!("{}\\{}.exe", path, crate::get_app_name());
-    if !std::path::Path::new(&exe).exists() {
-        let msi_exe = format!("{}\\{}.exe", path, MSI_INSTALL_APP_NAME);
-        if std::path::Path::new(&msi_exe).exists() {
-            exe = msi_exe;
-        }
-    }
+    // The installed binary is always RustDesk.exe (matching the MSI and the
+    // XCOPY payload), while the Chinese app name is only used for display,
+    // shortcuts and registry keys. Referencing a non-existent "<中文名>.exe"
+    // broke the elevated service-control handoff with exit code 1.
+    let cn_exe = format!("{}\\{}.exe", path, crate::get_app_name());
+    let msi_exe = format!("{}\\{}.exe", path, MSI_INSTALL_APP_NAME);
+    let exe = if std::path::Path::new(&cn_exe).exists() {
+        cn_exe
+    } else {
+        msi_exe
+    };
     (subkey, path, start_menu, exe)
 }
 
@@ -1651,8 +1652,7 @@ fn get_after_install(
         .unwrap_or_default();
 
     format!("
-    chcp 65001
-    reg add HKEY_CLASSES_ROOT\\.{ext} /f
+        reg add HKEY_CLASSES_ROOT\\.{ext} /f
     {desktop_shortcuts}
     {start_menu_shortcuts}
     {reg_printer}
@@ -1830,7 +1830,6 @@ copy /Y \"{tmp_path}\\{app_name} Tray.lnk\" \"%PROGRAMDATA%\\Microsoft\\Windows\
     let cmds = format!(
         "
 {uninstall_str}
-chcp 65001
 md \"{path}\"
 {copy_exe}
 reg add {subkey} /f
@@ -1903,8 +1902,7 @@ fn get_before_uninstall(kill_self: bool) -> ResultType<String> {
     };
     Ok(format!(
         "
-    chcp 65001
-    {remove_service}
+        {remove_service}
     taskkill /F /IM {broker_exe}
     taskkill /F /IM {app_name}.exe{filter}
     reg delete HKEY_CLASSES_ROOT\\.{ext} /f
@@ -2263,7 +2261,7 @@ pub fn update_install_option(k: &str, v: &str) -> ResultType<()> {
     let app_name = crate::get_app_name();
     let ext = app_name.to_lowercase();
     let cmds =
-        format!("chcp 65001 && reg add HKEY_CLASSES_ROOT\\.{ext} /f /v {k} /t REG_SZ /d \"{v}\"");
+        format!("reg add HKEY_CLASSES_ROOT\\.{ext} /f /v {k} /t REG_SZ /d \"{v}\"");
     run_cmds(cmds, false, "update_install_option")?;
     Ok(())
 }
@@ -3457,8 +3455,7 @@ pub fn uninstall_service(show_new_window: bool, _: bool) -> bool {
     Config::set_option("stop-service".into(), "Y".into());
     let cmds = format!(
         "
-    chcp 65001
-    {remove_service}
+        {remove_service}
     if exist \"%PROGRAMDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\{app_name} Tray.lnk\" del /f /q \"%PROGRAMDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\{app_name} Tray.lnk\"
     taskkill /F /IM {broker_exe}
     taskkill /F /IM {app_name}.exe{filter}
@@ -3495,7 +3492,6 @@ fn get_install_service_commands(path: &str, exe: &str) -> ResultType<InstallComm
     let filter = format!(" /FI \"PID ne {}\"", get_current_pid());
     let script = format!(
         "
-chcp 65001
 taskkill /F /IM {app_name}.exe{filter}
 {tray_shortcut_commands}
 copy /Y \"%RUSTDESK_OUTPUT_DIR%\\{app_name} Tray.lnk\" \"%PROGRAMDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\\"
@@ -3725,7 +3721,6 @@ reg add {subkey} /f /v EstimatedSize /t REG_DWORD /d {size}
     // But only 2 processes are shown in the tasklist.
     let cmds = format!(
         "
-chcp 65001
 sc stop {app_name}
 taskkill /F /IM {app_name}.exe{filter}
 {reg_cmd}
