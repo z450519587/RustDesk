@@ -17,7 +17,8 @@ use std::{fs, io, path::Path};
 // and Chinese paths on Windows 7, so stage the script in the system ANSI code
 // page (GBK 936 on Chinese Windows) and leave the console code page untouched.
 fn encode_for_cmd(text: &str) -> ResultType<Vec<u8>> {
-    use winapi::um::winnls::{GetACP, WideCharToMultiByte};
+    use winapi::um::stringapiset::WideCharToMultiByte;
+    use winapi::um::winnls::GetACP;
     let code_page = unsafe { GetACP() };
     if code_page == 65001 {
         return Ok(text.as_bytes().to_vec());
